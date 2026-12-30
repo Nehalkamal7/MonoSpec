@@ -376,7 +376,91 @@ ${companyStyle}
 ${retrievedContext}
 `;
 
-    // Check if an external LLM key is configured (OpenAI or Anthropic or custom endpoint)
+    // 1. Try FREE-tier Gemini 2.5 Flash if configured
+    const geminiApiKey = process.env.GEMINI_API_KEY;
+    if (geminiApiKey && !geminiApiKey.includes('your-')) {
+      try {
+        const gResp = await fetch(
+          `https://generativelanguage.googleapis.com/v1beta/models/${process.env.GEMINI_MODEL || 'gemini-2.5-flash'}:generateContent?key=${encodeURIComponent(geminiApiKey)}`,
+          {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              systemInstruction: { parts: [{ text: fullSystemPrompt }] },
+              contents: [{ role: 'user', parts: [{ text: message }] }],
+              generationConfig: { temperature: 0.25 },
+            }),
+          }
+        );
+        if (gResp.ok) {
+          const gData = await gResp.json();
+          const gText: string = gData?.candidates?.[0]?.content?.parts?.[0]?.text?.trim() || '';
+          if (gText) {
+            if (projectId) {
+              appendChatMessage(projectId, normalizedStage, {
+                id: `msg-${Date.now().toString(36)}`,
+                sender: 'assistant',
+                content: gText,
+                timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+              }).catch(() => {});
+            }
+            const enc = new TextEncoder();
+            const gStream = new ReadableStream({
+              async start(controller) {
+                for (const chunk of gText.split(/(?<=\n\n|\n)/)) {
+                  controller.enqueue(enc.encode(`data: ${JSON.stringify({ text: chunk, stage: normalizedStage, provider: 'gemini' })}\n\n`));
+                  await new Promise((r) => setTimeout(r, 18));
+                }
+                controller.enqueue(enc.encode('data: [DONE]\n\n'));
+                controller.close();
+              },
+            });
+            return new Response(gStream, {
+              headers: {
+                'Content-Type': 'text/event-stream; charset=utf-8',
+                'Cache-Control': 'no-cache, no-transform',
+                Connection: 'keep-alive',
+              },
+            });
+          }
+        }
+      } catch (gemErr) {
+        console.warn('[MonoSpec AI] Gemini fallback:', gemErr);
+      }
+    }
+
+    // 2. Try FREE-tier Groq (OpenAI-compatible) if configured
+    const groqApiKey = process.env.GROQ_API_KEY;
+    if (groqApiKey && !groqApiKey.includes('your-')) {
+      try {
+        const qResp = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${groqApiKey}` },
+          body: JSON.stringify({
+            model: process.env.GROQ_MODEL || 'llama-3.1-8b-instant',
+            stream: true,
+            temperature: 0.25,
+            messages: [
+              { role: 'system', content: fullSystemPrompt },
+              { role: 'user', content: message },
+            ],
+          }),
+        });
+        if (qResp.ok && qResp.body) {
+          return new Response(qResp.body, {
+            headers: {
+              'Content-Type': 'text/event-stream; charset=utf-8',
+              'Cache-Control': 'no-cache, no-transform',
+              Connection: 'keep-alive',
+            },
+          });
+        }
+      } catch (groqErr) {
+        console.warn('[MonoSpec AI] Groq fallback:', groqErr);
+      }
+    }
+
+    // 3. Check if an external OpenAI key is configured
     const openAiApiKey = process.env.OPENAI_API_KEY;
 
     if (openAiApiKey && !openAiApiKey.includes('your-api-key')) {

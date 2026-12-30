@@ -5,13 +5,11 @@ import {
   ExternalLink,
   Play,
   Share2,
-  Copy,
+  Download,
   Check,
   Columns,
   Maximize2,
   MessageSquare,
-  Sparkles,
-  ShieldCheck,
   Building2,
 } from 'lucide-react';
 import { FigmaIcon } from '@/components/ui/FigmaIcon';
@@ -45,45 +43,64 @@ export function Header() {
     }
   };
 
+  const handleExportMarkdown = () => {
+    if (typeof window === 'undefined') return;
+    const slug = `${activeProject.title}-${activeStage?.id || 'spec'}`
+      .toLowerCase()
+      .replace(/[^a-z0-9\u0600-\u06ff]+/gi, '-')
+      .replace(/^-|-$/g, '');
+    const mdContent = [
+      `# ${activeProject.title} — ${activeStage?.labelEn || activeStageId}`,
+      `> Organization: ${company.name} | Stage: ${activeStage?.badge || ''}`,
+      '',
+      deliverable?.specMarkdown || 'No specification content drafted yet.',
+    ].join('\n');
+    const blob = new Blob([mdContent], { type: 'text/markdown;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `${slug || 'monospec-export'}.md`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
   return (
-    <header className="h-16 border-b border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-6 flex items-center justify-between shrink-0 select-none transition-colors">
+    <header className="h-14 border-b border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-4 flex items-center justify-between gap-3 shrink-0 select-none transition-colors overflow-hidden">
       {/* Left: Active Project Info */}
-      <div className="flex items-center gap-3 min-w-0">
-        <div className="flex items-center gap-2">
+      <div className="flex items-center gap-2.5 min-w-0 flex-1 overflow-hidden">
+        <div className="flex items-center gap-2 min-w-0 overflow-hidden">
           {/* Company Tag */}
-          <div className="flex items-center gap-1.5 px-2 py-0.5 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[11px] font-mono text-[var(--text-secondary)]">
+          <div className="hidden md:flex items-center gap-1.5 px-2 py-0.5 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[11px] font-mono text-[var(--text-secondary)] shrink-0 whitespace-nowrap">
             <Building2 className="w-3 h-3 text-[var(--text-muted)]" />
             <span className="font-semibold text-[var(--text-primary)]">{company.name}</span>
-            <span className="text-[var(--text-muted)]">({company.code})</span>
           </div>
 
-          <span className="text-[var(--text-muted)]">/</span>
+          <span className="hidden md:inline text-[var(--text-muted)] shrink-0">/</span>
 
           {/* Project Title */}
-          <h1 className="font-semibold text-sm tracking-tight text-[var(--text-primary)] truncate max-w-xs md:max-w-md">
+          <h1 className="font-semibold text-sm tracking-tight text-[var(--text-primary)] truncate min-w-0">
             {activeProject.title}
           </h1>
         </div>
 
         {/* Active Stage Pill */}
-        <div className="hidden sm:flex items-center gap-1.5 px-2.5 py-0.5 rounded-full border border-[var(--border-strong)] bg-[var(--bg-surface-elevated)] text-xs text-[var(--text-primary)] shadow-2xs">
+        <div className="hidden xl:flex items-center gap-1.5 px-2.5 py-0.5 rounded-full border border-[var(--border-strong)] bg-[var(--bg-surface-elevated)] text-xs text-[var(--text-primary)] shadow-2xs shrink-0 whitespace-nowrap">
           <span className="w-1.5 h-1.5 rounded-full bg-[var(--accent-contrast)] animate-pulse" />
           <span className="font-mono text-[10px] text-[var(--text-muted)] font-bold">{activeStage?.badge}</span>
           <span className="font-medium text-[11px]">{activeStage?.labelEn}</span>
-          <span className="text-[10px] text-[var(--text-muted)] font-sans">({activeStage?.labelAr})</span>
         </div>
 
-        {/* Native Figma Project File Link */}
+        {/* Native Figma Project File Link (only on wide screens to prevent overlap) */}
         {activeProject.figmaUrl && (
           <a
             href={activeProject.figmaUrl}
             target="_blank"
             rel="noreferrer"
             title={`Open native Figma file: ${activeProject.figmaUrl}`}
-            className="hidden xl:flex items-center gap-1.5 px-2 py-1 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface)] hover:bg-[var(--bg-surface-hover)] text-[11px] font-mono text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors"
+            className="hidden 2xl:flex items-center gap-1.5 px-2 py-1 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface)] hover:bg-[var(--bg-surface-hover)] text-[11px] font-mono text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors shrink-0 whitespace-nowrap"
           >
             <FigmaIcon className="w-3 h-3" />
-            <span className="truncate max-w-[120px]">Figma File</span>
+            <span>Figma</span>
             <ExternalLink className="w-2.5 h-2.5 text-[var(--text-muted)]" />
           </a>
         )}
@@ -152,6 +169,16 @@ export function Header() {
         >
           <Play className="w-3.5 h-3.5 fill-current" />
           <span>Demo Preview</span>
+        </button>
+
+        {/* Export Stage as Markdown */}
+        <button
+          onClick={handleExportMarkdown}
+          title="Download Active Stage Spec (.md)"
+          className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface-elevated)] hover:bg-[var(--bg-surface-hover)] text-[var(--text-primary)] text-xs font-medium transition-colors"
+        >
+          <Download className="w-3.5 h-3.5 text-[var(--text-muted)]" />
+          <span className="hidden md:inline">Export MD</span>
         </button>
 
         {/* Copy / Share Quick Shortcut */}
